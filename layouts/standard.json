@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "default_layout": "dev",
+  "layouts": {
+    "dev": {
+      "description": "Editor, shell, and application log tail",
+      "windows": [
+        { "name": "edit", "panes": ["nvim ."] },
+        { "name": "term", "panes": ["bash"] },
+        { "name": "logs", "panes": ["tail -f /tmp/app.log"] }
+      ]
+    },
+    "review": {
+      "description": "Diff review with test runner",
+      "windows": [
+        { "name": "review", "panes": ["git diff --stat"] },
+        { "name": "tests", "panes": ["tests/run-tests.sh"] }
+      ]
+    },
+    "ops": {
+      "description": "Service checks and shell",
+      "windows": [
+        { "name": "status", "panes": ["systemctl --no-pager --failed", "df -h"] },
+        { "name": "shell", "panes": ["bash"] }
+      ]
+    }
+  }
+}
