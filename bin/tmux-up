@@ -1,0 +1,114 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+ROOT_DIR=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)
+
+# shellcheck source=../lib/layouts.sh
+. "$ROOT_DIR/lib/layouts.sh"
+
+usage() {
+    cat <<'USAGE'
+Usage: tmux-up [options]
+
+Create a tmux session from a versioned layout.
+
+Options:
+  --layout NAME    Layout to apply (default: dev or TMUX_UP_LAYOUT)
+  --session NAME   Target session name (default: tmux-up or TMUX_UP_SESSION)
+  --dry-run        Print tmux commands without running them
+  --list           List known layouts
+  -h, --help       Show this help
+USAGE
+}
+
+die() {
+    printf 'tmux-up: %s\n' "$*" >&2
+    exit 2
+}
+
+layout="${TMUX_UP_LAYOUT:-dev}"
+session="${TMUX_UP_SESSION:-tmux-up}"
+dry_run=0
+list_only=0
+
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --layout)
+            [ "$#" -ge 2 ] || die "missing value for --layout"
+            layout="$2"
+            shift 2
+            ;;
+        --layout=*)
+            layout="${1#*=}"
+            shift
+            ;;
+        --session)
+            [ "$#" -ge 2 ] || die "missing value for --session"
+            session="$2"
+            shift 2
+            ;;
+        --session=*)
+            session="${1#*=}"
+            shift
+            ;;
+        --dry-run)
+            dry_run=1
+            shift
+            ;;
+        --list)
+            list_only=1
+            shift
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        --)
+            shift
+            break
+            ;;
+        -*)
+            die "unknown option: $1"
+            ;;
+        *)
+            die "unexpected argument: $1"
+            ;;
+    esac
+done
+
+if [ "$#" -gt 0 ]; then
+    die "unexpected argument: $1"
+fi
+
+if [ "$list_only" -eq 1 ]; then
+    while IFS= read -r name; do
+        description=$(tmux_up_layout_description "$name")
+        printf '%-8s %s\n' "$name" "$description"
+    done < <(tmux_up_layout_names)
+    exit 0
+fi
+
+tmux_up_layout_exists "$layout" || die "unknown layout: $layout"
+[ -n "$session" ] || die "session name must not be empty"
+case "$session" in
+    *[!A-Za-z0-9_.-]*) die "invalid session name: $session" ;;
+esac
+
+if [ "$dry_run" -ne 1 ]; then
+    if ! command -v tmux >/dev/null 2>&1; then
+        printf 'tmux-up: tmux is not installed or not on PATH\n' >&2
+        exit 3
+    fi
+    if tmux_up_session_exists "$session"; then
+        printf 'tmux-up: session already exists: %s\n' "$session"
+        exit 0
+    fi
+fi
+
+tmux_up_bootstrap "$layout" "$session" "$dry_run"
+if [ "$dry_run" -eq 1 ]; then
+    printf 'tmux-up: dry run for session %s\n' "$session"
+else
+    printf 'tmux-up: created session %s\n' "$session"
+fi
